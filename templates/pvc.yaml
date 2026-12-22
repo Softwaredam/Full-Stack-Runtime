@@ -19,7 +19,7 @@ spec:
 {{- if .Values.backend.enabled }}
 ---
 # Holds the API backend's code + node_modules. There's no custom image for
-# this app — the Deployment below runs stock node:22-alpine and this PVC is
+# this app — the Deployment below runs stock node:24-alpine and this PVC is
 # where `kubectl cp` actually puts the code, so it survives pod
 # restarts/rescheduling the same way the frontend PVC above does for the
 # static site.

@@ -42,6 +42,7 @@ spec:
       containers:
         - name: {{ .Values.frontend.name }}
           image: {{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag }}
+          imagePullPolicy: {{ .Values.frontend.image.pullPolicy | default "Always" }}
           ports:
             - containerPort: {{ .Values.frontend.containerPort }} #The unpriviliged nginx listens on this port instead of 80
           resources:
@@ -79,7 +80,7 @@ spec:
 {{- end }}
 {{- if .Values.backend.enabled }}
 ---
-# api-backend runs on the stock node:22-alpine image — no custom Dockerfile,
+# api-backend runs on the stock node:24-alpine image — no custom Dockerfile,
 # no registry. Its code lives entirely on the api-backend-code PVC (see
 # pvc.yaml) and is pushed with `kubectl cp`, not baked into an image. The
 # command below waits for that code to show up on first deploy, then hands
@@ -116,6 +117,7 @@ spec:
       containers:
         - name: {{ .Values.backend.name }}
           image: {{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy | default "Always" }}
           command:
             - sh
             - -c
