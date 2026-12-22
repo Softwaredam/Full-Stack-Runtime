@@ -1,3 +1,4 @@
+{{- if .Values.frontend.enabled }}
 {{- if .Values.frontend.env }}
 apiVersion: v1
 kind: ConfigMap
@@ -19,3 +20,15 @@ data:
 {{ tpl (.Files.Get "files/default.conf") . | indent 4 }}
   security-headers.conf: |-
 {{ .Files.Get "files/security-headers.conf" | indent 4 }}
+{{- end }}
+{{- if and .Values.backend.enabled .Values.backend.env }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.backend.name }}-extra-env
+data:
+  {{- range $key, $value := .Values.backend.env }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+{{- end }}

@@ -19,9 +19,15 @@ spec:
         pathType: Prefix
         backend:
           service:
+            {{- if .Values.backend.serveAll }}
+            name: {{ .Values.backend.name }}
+            port:
+              number: {{ .Values.backend.servicePort }}
+            {{- else }}
             name: {{ .Values.frontend.name }}-service
             port:
               number: {{ .Values.frontend.servicePort }}
+            {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -53,7 +59,7 @@ spec:
       # More specific prefix first for readability — Traefik matches the
       # longest prefix regardless of list order, so /api always wins over /
       # for anything under /api.
-      {{- if .Values.backend.enabled }}
+      {{- if and .Values.backend.enabled (not .Values.backend.serveAll) }}
       - path: {{ .Values.backend.apiPathPrefix }}
         pathType: Prefix
         backend:
@@ -66,9 +72,15 @@ spec:
         pathType: Prefix
         backend:
           service:
+            {{- if .Values.backend.serveAll }}
+            name: {{ .Values.backend.name }}
+            port:
+              number: {{ .Values.backend.servicePort }}
+            {{- else }}
             name: {{ .Values.frontend.name }}-service
             port:
               number: {{ .Values.frontend.servicePort }}
+            {{- end }}
 ---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware

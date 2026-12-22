@@ -1,4 +1,5 @@
 
+{{- if .Values.frontend.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -11,6 +12,7 @@ spec:
     - protocol: TCP
       port: {{ .Values.frontend.servicePort }}
       targetPort: {{ .Values.frontend.containerPort }}
+{{- end }}
 {{- if .Values.backend.enabled }}
 ---
 apiVersion: v1

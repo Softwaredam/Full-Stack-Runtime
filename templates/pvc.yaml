@@ -1,3 +1,4 @@
+{{- if .Values.frontend.enabled }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -14,6 +15,7 @@ spec:
     requests:
       storage: {{ .Values.frontend.persistence.size }}
   storageClassName: {{ .Values.frontend.persistence.storageClassName }}
+{{- end }}
 {{- if .Values.backend.enabled }}
 ---
 # Holds the API backend's code + node_modules. There's no custom image for

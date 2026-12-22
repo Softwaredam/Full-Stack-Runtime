@@ -1,0 +1,79 @@
+# Publishes the chart as an OCI artifact in GitHub Container Registry and creates a GitHub release,
+# whenever main holds a chart version that has not been released yet.
+#
+#   helm install <release> oci://ghcr.io/<owner>/charts/full-stack-runtime --version <version>
+#
+# <owner> is this repository's owner in lower case. Bump `version` in Chart.yaml to release; a push that
+# keeps the version only re-runs the checks. A version that already has a git tag is never published again.
+name: Release chart
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # git tag + GitHub release
+  packages: write   # push to ghcr.io
+
+concurrency:
+  group: release-chart
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: azure/setup-helm@v4
+
+      - name: Lint and render with the default values
+        run: |
+          helm lint .
+          helm template ci . > /dev/null
+
+      - name: Read the chart version
+        id: chart
+        run: |
+          name="$(yq -r '.name' Chart.yaml)"
+          version="$(yq -r '.version' Chart.yaml)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "registry=oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "v$version is already released; nothing to publish."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Package
+        if: steps.chart.outputs.exists == 'false'
+        run: |
+          helm package . --destination dist
+          # Only the chart itself: no scripts, docs folders or dotfiles (see .helmignore).
+          tar -tzf "dist/${{ steps.chart.outputs.name }}-${{ steps.chart.outputs.version }}.tgz"
+
+      - name: Push to GitHub Container Registry
+        if: steps.chart.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+          helm push "dist/${{ steps.chart.outputs.name }}-${{ steps.chart.outputs.version }}.tgz" "${{ steps.chart.outputs.registry }}"
+
+      - name: Tag and GitHub release
+        if: steps.chart.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.chart.outputs.tag }}" \
+            "dist/${{ steps.chart.outputs.name }}-${{ steps.chart.outputs.version }}.tgz" \
+            --target "$GITHUB_SHA" \
+            --title "${{ steps.chart.outputs.name }} ${{ steps.chart.outputs.version }}" \
+            --notes "Install: \`helm install <release> ${{ steps.chart.outputs.registry }}/${{ steps.chart.outputs.name }} --version ${{ steps.chart.outputs.version }}\`" \
+            --generate-notes

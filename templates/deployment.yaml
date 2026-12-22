@@ -1,3 +1,4 @@
+{{- if .Values.frontend.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -75,6 +76,7 @@ spec:
         - name: frontend-conf
           configMap:
             name: frontend-conf
+{{- end }}
 {{- if .Values.backend.enabled }}
 ---
 # api-backend runs on the stock node:22-alpine image — no custom Dockerfile,
@@ -101,6 +103,11 @@ spec:
     metadata:
       labels:
         app: {{ .Values.backend.name }}
+      {{- if .Values.backend.env }}
+      annotations:
+        # Roll the pod when backend.env changes; envFrom is only read at container start.
+        checksum/backend-env: {{ toYaml .Values.backend.env | sha256sum }}
+      {{- end }}
     spec:
       securityContext:
         runAsUser: {{ .Values.backend.securityContext.runAsUser }} # the "node" user baked into the official image
@@ -120,9 +127,27 @@ spec:
               exec /app/node_modules/.bin/nodemon --watch /app --ext js /app/index.js
           ports:
             - containerPort: {{ .Values.backend.containerPort }}
+          {{- if or .Values.backend.env .Values.backend.envSecretName }}
+          # Explicit env below (PORT, PG*, ADMIN_*) wins over these on a name clash.
+          envFrom:
+            {{- if .Values.backend.env }}
+            - configMapRef:
+                name: {{ .Values.backend.name }}-extra-env
+            {{- end }}
+            {{- if .Values.backend.envSecretName }}
+            - secretRef:
+                name: {{ .Values.backend.envSecretName }}
+                optional: true
+            {{- end }}
+          {{- end }}
           volumeMounts:
             - name: api-backend-code
               mountPath: /app
+            {{- range .Values.backend.secretMounts }}
+            - name: secret-{{ .name }}
+              mountPath: {{ .mountPath }}
+              readOnly: true
+            {{- end }}
           env:
             - name: PORT
               value: {{ .Values.backend.containerPort | quote }}
@@ -169,4 +194,11 @@ spec:
         - name: api-backend-code
           persistentVolumeClaim:
             claimName: {{ .Values.backend.name }}-code
+        {{- range .Values.backend.secretMounts }}
+        - name: secret-{{ .name }}
+          secret:
+            secretName: {{ .secretName }}
+            optional: {{ if hasKey . "optional" }}{{ .optional }}{{ else }}true{{ end }}
+            defaultMode: 0440
+        {{- end }}
 {{- end }}
