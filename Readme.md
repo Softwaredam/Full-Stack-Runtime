@@ -397,12 +397,17 @@ All keys live in `values.yaml`, grouped by resource. Highlights:
 | `ingress.className` | IngressClass name (`traefik` by default). |
 | `ingress.tls.enabled` / `.secretName` / `.clusterIssuer` | TLS via cert-manager; set `enabled: false` to skip TLS/cert-manager entirely. |
 | `ingress.httpEntrypoint` / `.httpsEntrypoint` | Traefik entrypoint names, only if your cluster's Traefik uses non-default ones. |
+| `frontend.enabled` | Set `false` to omit nginx entirely (its Deployment/PVC/Service/ConfigMap) — for an app whose backend serves every page; use with `backend.serveAll`. |
 | `frontend.name` | Base name for the frontend Deployment/PVC/Service/ConfigMap and its `app` label — change to run more than one instance of this chart's frontend in one namespace. |
 | `frontend.image.*`, `.containerPort`, `.servicePort` | nginx image/tag and ports. |
 | `frontend.persistence.size` / `.storageClassName` | Frontend content PVC. |
 | `frontend.env` | Extra env vars for the frontend container, injected via a ConfigMap. |
 | `backend.enabled` | Set `false` to omit the backend entirely (Deployment/Service/PVC/`/api` Ingress path) — a static-only site. |
 | `backend.name`, `.apiPathPrefix` | Backend base name and the Ingress path prefix routed to it. |
+| `backend.serveAll` | Set `true` to route every path (`/`) to the backend instead of only `apiPathPrefix` — for an app that renders its own pages. |
+| `backend.env` | Extra non-secret env vars for the backend container, injected via the ConfigMap `<backend.name>-extra-env`; a checksum annotation restarts the pod when they change. |
+| `backend.envSecretName` | Optional existing Secret whose keys all become backend env vars (not created by this chart, so no secrets in values or Helm history); restart the Deployment after changing it. The chart's own variables (`PORT`, `PG*`, `ADMIN_*`) win on a name clash. |
+| `backend.secretMounts` | Existing Secrets mounted read-only as directories in the backend, one file per key, updated in place when the Secret changes. |
 | `backend.image.*`, `.containerPort`, `.servicePort` | Base Node image/tag and ports — not an app-specific image. |
 | `backend.persistence.size` / `.storageClassName` | Backend code PVC. |
 | `backend.postgres.enabled` | Set `false` to skip wiring `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD` entirely — for a backend with no Postgres dependency, or one whose DB connection you'd rather wire yourself via `backend.env`. |
@@ -415,7 +420,7 @@ All keys live in `values.yaml`, grouped by resource. Highlights:
 | Template | Resources |
 | --- | --- |
 | `templates/pvc.yaml` | `frontend` PVC; `<backend.name>-code` PVC (if `backend.enabled`) — both annotated `helm.sh/resource-policy: keep` |
-| `templates/configmap.yaml` | `frontend-conf` (nginx config + security headers); `frontend-extra-env` (only if `frontend.env` set) |
+| `templates/configmap.yaml` | `frontend-conf` (nginx config + security headers); `frontend-extra-env` (only if `frontend.env` set); `<backend.name>-extra-env` (only if `backend.env` set) |
 | `templates/deployment.yaml` | `frontend` Deployment (nginx); `<backend.name>` Deployment (Node + nodemon, if `backend.enabled`) |
 | `templates/service.yaml` | `<frontend.name>-service`; `<backend.name>` Service (if `backend.enabled`) |
 | `templates/ingress.yaml` | `nginx-redirect-ingress-to-https`, `nginx-ingress` (with `/api` + `/` paths), `force-https` Traefik `Middleware` |

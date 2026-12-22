@@ -19,6 +19,8 @@ ingress:
   httpsEntrypoint: websecure
 
 frontend:
+  # false: no nginx at all (use with backend.serveAll).
+  enabled: true
   # Base name used to derive the Deployment/PVC/Service/ConfigMap names and
   # the `app` selector label. Change this if running more than one instance
   # of this chart's frontend in the same namespace.
@@ -53,6 +55,26 @@ backend:
   enabled: true
   name: api-backend
   apiPathPrefix: /api
+  # true: the Ingress sends every path (/) to the backend, not only apiPathPrefix.
+  # For a site whose server renders the pages itself; set frontend.enabled: false with it.
+  serveAll: false
+  # Extra env vars for the backend container, injected via a ConfigMap
+  # (backend-extra-env), the same way as frontend.env. Non-secret values only: they end up in
+  # the ConfigMap and in Helm's release history.
+  env: {}
+  # Name of an existing Secret whose keys all become env vars of the backend
+  # (envFrom, optional: the pod starts without it). Not created by this chart, e.g.:
+  #   kubectl create secret generic <name> --from-env-file=.env.k8s
+  # After changing that Secret: kubectl rollout restart deploy/<backend.name>.
+  envSecretName: ""
+  # Existing Secrets mounted as a directory in the backend: one file per key, read-only.
+  # Kubernetes updates the files in place when the Secret changes (no subPath is used), so an app that reads
+  # them when needed picks up a new value without a restart. Each entry:
+  #   - name: smtp                      # volume name (unique, lowercase)
+  #     secretName: app-smtp           # existing Secret; not created by this chart
+  #     mountPath: /etc/app/smtp
+  #     optional: true                  # default true: the pod starts without it
+  secretMounts: []
   replicas: 1
   image:
     repository: node
