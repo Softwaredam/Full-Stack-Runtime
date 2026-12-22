@@ -124,7 +124,9 @@ spec:
                 echo "waiting for code at /app (kubectl cp your backend dir onto this pod's /app)..."
                 sleep 3
               done
-              exec /app/node_modules/.bin/nodemon --watch /app --ext js /app/index.js
+              # /app/releases/ is for release folders: copying in or removing one must not restart the app;
+              # pointing /app/index.js at another release does.
+              exec /app/node_modules/.bin/nodemon --watch /app --ignore '/app/releases/' --ext js /app/index.js
           ports:
             - containerPort: {{ .Values.backend.containerPort }}
           {{- if or .Values.backend.env .Values.backend.envSecretName }}
