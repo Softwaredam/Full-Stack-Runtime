@@ -1,19 +1,22 @@
 # Full Stack Runtime
 
-A runtime environment for the complete application stack — frontend and
-API/backend — with PostgreSQL assumed to be provided externally. It's
-designed to be dropped into any Kubernetes cluster reachable only via
-`kubectl` — no container registry, no image build step, and no CI/CD
-pipeline required for ordinary code changes.
+**The problem.** Getting your own code running on Kubernetes normally takes
+a Dockerfile, an image build, a registry, a pipeline and a rollout, even for
+a one-line change. On many clusters you can't even do that: you have a
+kubeconfig, but no registry push access, no SSH and no CI. That leaves AI
+agents in particular able to build a full-stack app but unable to put it
+live.
 
-**The runtime is immutable; the application is not.** `helm install`/`helm
-upgrade` provisions and configures the runtime itself — Deployments running
-stock, unmodified public images, Services, Ingress, PersistentVolumeClaims,
-ConfigMaps — and is only needed again when *that* changes. The application
-running inside it — frontend build output, backend source — lives on a PVC
-and is pushed straight onto the running pod with `kubectl cp`, independently
-of the chart, with no image to build or publish. Immutable runtime, mutable
-app.
+**The solution.** Full Stack Runtime installs once, with Helm, a fixed
+runtime of stock public images, storage, routing and TLS for a frontend and
+an optional Node.js backend (PostgreSQL is provided externally). After that,
+deploying your app is copying files: `kubectl cp` for the frontend build and
+the backend code, live within seconds. No image, no registry, no pipeline.
+Helm is only needed again when the infrastructure changes. Immutable
+runtime, mutable app.
+
+Built for demos, prototypes, internal tools and early-stage apps; see
+**When you need a real pipeline instead** for when to graduate.
 
 This README is meant to be a complete, standalone operating manual — for a
 human or an AI agent. Everything needed to stand up the runtime, deploy a
@@ -397,6 +400,31 @@ that — no separate "deploy" step to design, no image tag to bump and wait
 on, no pipeline run to poll. The change is live as soon as the copy
 finishes.
 
+## Release-based backend pushes (`scripts/`)
+
+A plain `kubectl cp` onto `/app` works, but nodemon may restart on a half-copied tree and there is no way
+back. The scripts in `scripts/` add releases, a health check and rollback, still with only `kubectl` and
+`helm`. They are optional and not part of the chart (`.helmignore` keeps them out of every release).
+
+```bash
+# 1. Runtime: --context and --namespace are required, so it never lands on the wrong cluster.
+scripts/fsr-install.sh --context <ctx> --namespace <ns> --release <name> -f my-values.yaml
+
+# 2. Build the backend into a directory yourself (code + `npm ci --omit=dev`), then pack it.
+#    Refuses likely secrets (.env*, kubeconfig*, *.pem, *.key, *token*, .git) and native *.node modules.
+scripts/fsr-pack.sh ./dist --out ./releases          # prints ./releases/<id>.tar.gz
+
+# 3. Push: unpack next to the running release, switch /app/index.js with one mv, wait for the health path.
+scripts/fsr-push.sh --context <ctx> --namespace <ns> [--entry src/server.js] ./releases/<id>.tar.gz
+scripts/fsr-push.sh --context <ctx> --namespace <ns> --list
+scripts/fsr-push.sh --context <ctx> --namespace <ns> --rollback [<id>]
+```
+
+On the PVC this gives `/app/index.js` (one line: `require('./releases/<id>/<entry>')`),
+`/app/releases/<id>/` per release (the last 5 are kept, `--keep`), and `/app/node_modules/.bin/nodemon`,
+installed on the first push. A release that does not answer on `--health` (default `/api/health`) within
+about 80 seconds is switched back to the previous one. Rollback does not undo database migrations.
+
 ## Releasing the chart
 
 `.github/workflows/release-chart.yaml` runs on every push to `main`. It lints and renders the chart, and
@@ -422,7 +450,7 @@ All keys live in `values.yaml`, grouped by resource. Highlights:
 | `ingress.httpEntrypoint` / `.httpsEntrypoint` | Traefik entrypoint names, only if your cluster's Traefik uses non-default ones. |
 | `frontend.enabled` | Set `false` to omit nginx entirely (its Deployment/PVC/Service/ConfigMap) — for an app whose backend serves every page; use with `backend.serveAll`. |
 | `frontend.name` | Base name for the frontend Deployment/PVC/Service/ConfigMap and its `app` label — change to run more than one instance of this chart's frontend in one namespace. |
-| `frontend.image.*`, `.containerPort`, `.servicePort` | nginx image/tag and ports. |
+| `frontend.image.*`, `.containerPort`, `.servicePort` | nginx image/tag, pull policy (default `Always`) and ports. |
 | `frontend.persistence.size` / `.storageClassName` | Frontend content PVC. |
 | `frontend.env` | Extra env vars for the frontend container, injected via a ConfigMap. |
 | `backend.enabled` | Set `false` to omit the backend entirely (Deployment/Service/PVC/`/api` Ingress path) — a static-only site. |
@@ -431,7 +459,7 @@ All keys live in `values.yaml`, grouped by resource. Highlights:
 | `backend.env` | Extra non-secret env vars for the backend container, injected via the ConfigMap `<backend.name>-extra-env`; a checksum annotation restarts the pod when they change. |
 | `backend.envSecretName` | Optional existing Secret whose keys all become backend env vars (not created by this chart, so no secrets in values or Helm history); restart the Deployment after changing it. The chart's own variables (`PORT`, `PG*`, `ADMIN_*`) win on a name clash. |
 | `backend.secretMounts` | Existing Secrets mounted read-only as directories in the backend, one file per key, updated in place when the Secret changes. |
-| `backend.image.*`, `.containerPort`, `.servicePort` | Base Node image/tag and ports — not an app-specific image. |
+| `backend.image.*`, `.containerPort`, `.servicePort` | Base Node image/tag, pull policy (default `Always`) and ports — not an app-specific image. |
 | `backend.persistence.size` / `.storageClassName` | Backend code PVC. |
 | `backend.postgres.enabled` | Set `false` to skip wiring `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD` entirely — for a backend with no Postgres dependency, or one whose DB connection you'd rather wire yourself via `backend.env`. |
 | `backend.postgres.secretName` | Existing Secret (provisioned elsewhere — e.g. a CloudNativePG cluster or a separate Postgres Helm release, not this chart) supplying the connection details. |
@@ -493,7 +521,7 @@ wins over `/` for anything under the API prefix.
   which direction the mismatch runs. If a native dependency is genuinely
   required, build `node_modules` targeting the cluster's actual
   OS+arch+libc rather than your local machine's — e.g.
-  `docker run --rm --platform linux/<cluster-arch> -v "$PWD":/app -w /app node:22-alpine npm ci`
+  `docker run --rm --platform linux/<cluster-arch> -v "$PWD":/app -w /app node:24-alpine npm ci`
   — never a plain local `npm install`. See **When you need a real pipeline
   instead** below for the point at which working around this stops being
   worth it.

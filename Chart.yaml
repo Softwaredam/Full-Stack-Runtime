@@ -6,4 +6,4 @@ description: >-
   runtime is immutable, while the application can be built and deployed
   independently without rebuilding or publishing a new container image.
   Immutable runtime, mutable app.
-version: 0.1.1 # SemVer: bump on every chart change; a new version on main is released automatically (.github/workflows/release-chart.yaml)
+version: 0.1.2 # SemVer: bump on every chart change; a new version on main is released automatically (.github/workflows/release-chart.yaml)
