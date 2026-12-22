@@ -77,6 +77,16 @@ helm install "$RELEASE" . -n "$NAMESPACE" --create-namespace \
   --set backend.postgres.enabled=false   # this demo backend has no database
 ```
 
+Without a checkout, install a released version straight from the registry instead of `.`:
+
+```bash
+helm install "$RELEASE" oci://ghcr.io/<owner>/charts/full-stack-runtime --version <version> \
+  -n "$NAMESPACE" --create-namespace --set ingress.host="$HOST" --set backend.postgres.enabled=false
+```
+
+`<owner>` is this repository's GitHub owner in lower case; the versions are on the repository's Releases
+page. See **Releasing the chart**.
+
 If the cluster has no cert-manager/`ClusterIssuer`, also pass `--set
 ingress.tls.enabled=false` or the Ingress will never get a certificate.
 
@@ -386,6 +396,19 @@ deploy surface: `helm install` once, `kubectl cp` for every change after
 that — no separate "deploy" step to design, no image tag to bump and wait
 on, no pipeline run to poll. The change is live as soon as the copy
 finishes.
+
+## Releasing the chart
+
+`.github/workflows/release-chart.yaml` runs on every push to `main`. It lints and renders the chart, and
+when the `version` in `Chart.yaml` has no git tag yet, it packages the chart, pushes it to
+`oci://ghcr.io/<owner>/charts` and creates the tag `v<version>` with a GitHub release (the `.tgz`
+attached). To release: change the chart, bump `version` (SemVer: patch for fixes, minor for new values
+that keep the defaults' behaviour, major for breaking changes), merge to `main`. A released version is
+never overwritten.
+
+The package only holds the chart: `.helmignore` keeps out `scripts/`, `.github/`, dotfiles and archives.
+The first push creates a private package in GitHub; set its visibility to public (Package settings) for
+`helm install` to work without `helm registry login ghcr.io`.
 
 ## Configuration reference
 

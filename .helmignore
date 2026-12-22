@@ -1,0 +1,5 @@
+# Not part of the chart: never packaged or stored in a Helm release.
+.*
+*.tgz
+*.tar.gz
+scripts/
