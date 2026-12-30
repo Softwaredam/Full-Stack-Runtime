@@ -7,6 +7,11 @@ ingress:
   # redirect-to-https Ingress and the TLS Ingress, and by nginx's
   # `server_name` (via files/default.conf, templated at deploy time).
   host: softwaredam-example.com
+  # Extra hostnames that redirect permanently to `host`, over HTTP and HTTPS, keeping path and query.
+  # Each gets its own certificate; its DNS must point to this cluster. Don't list `host` itself.
+  #   redirectHosts:
+  #     - www.softwaredam-example.com
+  redirectHosts: []
   className: traefik
   tls:
     enabled: true
