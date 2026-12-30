@@ -445,6 +445,7 @@ All keys live in `values.yaml`, grouped by resource. Highlights:
 | Key | Purpose |
 | --- | --- |
 | `ingress.host` | Public hostname; also templates nginx's `server_name`. |
+| `ingress.redirectHosts` | Extra hostnames (e.g. `www.`) that redirect permanently to `ingress.host`, over HTTP and HTTPS. Each gets its own certificate. Empty by default. |
 | `ingress.className` | IngressClass name (`traefik` by default). |
 | `ingress.tls.enabled` / `.secretName` / `.clusterIssuer` | TLS via cert-manager; set `enabled: false` to skip TLS/cert-manager entirely. |
 | `ingress.httpEntrypoint` / `.httpsEntrypoint` | Traefik entrypoint names, only if your cluster's Traefik uses non-default ones. |
@@ -475,6 +476,7 @@ All keys live in `values.yaml`, grouped by resource. Highlights:
 | `templates/deployment.yaml` | `frontend` Deployment (nginx); `<backend.name>` Deployment (Node + nodemon, if `backend.enabled`) |
 | `templates/service.yaml` | `<frontend.name>-service`; `<backend.name>` Service (if `backend.enabled`) |
 | `templates/ingress.yaml` | `nginx-redirect-ingress-to-https`, `nginx-ingress` (with `/api` + `/` paths), `force-https` Traefik `Middleware` |
+| `templates/redirect-hosts.yaml` | Only with `ingress.redirectHosts`: `redirect-hosts-http`, `redirect-hosts-https`, `redirect-to-main-host` Traefik `Middleware` |
 
 Path matching note: Traefik always routes by longest matching prefix
 regardless of the order paths appear in the manifest, so `/api/*` reliably
